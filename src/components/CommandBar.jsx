@@ -128,7 +128,7 @@ function ConfirmModal({ pending, onConfirm, onCancel, loading }) {
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-profundo/40" onClick={onCancel}>
       <div className="bg-white w-full max-w-md p-6 rounded-faixa shadow-modal" onClick={e => e.stopPropagation()}>
         <p className="rotulo mb-2">{isClarify ? 'Preciso de mais detalhe' : 'Confirma a ação?'}</p>
-        <p className="font-display leading-snug tracking-tight text-ink" style={{ fontSize: '20px', fontWeight: 200 }}>
+        <p className="font-display leading-snug tracking-tight text-ink whitespace-pre-wrap" style={{ fontSize: '19px', fontWeight: 200 }}>
           {pending.summary}
         </p>
         <div className="flex gap-2 mt-5">

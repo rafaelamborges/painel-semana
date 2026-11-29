@@ -25,10 +25,17 @@ export async function interpretCommand({ text, family, child, members }) {
   const { data, error } = await supabase.functions.invoke('agent', {
     body: { text, context },
   })
-  if (error) throw new Error(error.message || 'Falha no agente.')
-  if (data?.error) throw new Error(data.message || data.error)
-  if (!data?.tool) throw new Error('O agente não escolheu uma ação.')
-  return data
+  // A EF agora sempre devolve 200 com { ok, ... }. Mas supabase-js só setta
+  // `error` quando a EF retorna status >=400; mesmo assim data vem preenchido.
+  const payload = data || (error && error.context?.response ? await error.context.response.json().catch(() => null) : null)
+  if (!payload) throw new Error(error?.message || 'Falha no agente.')
+  if (payload.ok === false) {
+    const parts = [payload.message || payload.error || 'Erro desconhecido']
+    if (payload.model) parts.push(`(modelo: ${payload.model})`)
+    throw new Error(parts.join(' '))
+  }
+  if (!payload.tool) throw new Error('O agente não escolheu uma ação.')
+  return payload
 }
 
 /**
@@ -36,6 +43,11 @@ export async function interpretCommand({ text, family, child, members }) {
  * client-side sob RLS: se o usuário não tem permissão, o Supabase recusa.
  */
 export async function executeAgentAction({ tool, args, family, child, members, currentUserMember }) {
+  const payerToMemberId = (role) => {
+    if (!role || role === 'other') return currentUserMember?.id || null
+    return members.find(m => m.role === role)?.id || currentUserMember?.id || null
+  }
+
   switch (tool) {
     case 'create_guard_override': {
       const { error } = await supabase.from('guard_swaps').insert({
@@ -73,9 +85,29 @@ export async function executeAgentAction({ tool, args, family, child, members, c
         date: args.date,
         category: args.category,
         kind: args.kind,
+        payer_id: payerToMemberId(args.payer),
         notes: args.notes || null,
         status: args.kind === 'fixa' ? 'ativa' : 'pendente',
       })
+      if (error) throw new Error(error.message)
+      return { ok: true, goto: '/despesas' }
+    }
+    case 'create_expenses_batch': {
+      const rows = (args.expenses || []).map(e => ({
+        family_id: family.id,
+        child_id: child?.id || null,
+        created_by: currentUserMember?.id || null,
+        title: e.title,
+        amount_cents: e.amount_cents,
+        date: e.date,
+        category: e.category,
+        kind: e.kind,
+        payer_id: payerToMemberId(e.payer),
+        notes: e.notes || null,
+        status: e.kind === 'fixa' ? 'ativa' : 'pendente',
+      }))
+      if (!rows.length) throw new Error('Nenhuma despesa pra criar.')
+      const { error } = await supabase.from('expenses').insert(rows)
       if (error) throw new Error(error.message)
       return { ok: true, goto: '/despesas' }
     }
@@ -105,9 +137,6 @@ export async function executeAgentAction({ tool, args, family, child, members, c
       return { ok: true, goto: '/bolsa' }
     }
     case 'send_bag_reminder': {
-      // Precisa do guardPattern + swaps atuais; a tela de origem já tem.
-      // Pra manter esse helper sem acoplar à família, pedimos pra o caller
-      // encaminhar com um extra em `ctxExtras`.
       throw new Error('send_bag_reminder precisa ser executado a partir da página da Bolsa.')
     }
     default:
@@ -119,5 +148,4 @@ export function categoryLabel(cat) {
   return CATEGORY_LABEL[cat] || cat
 }
 
-// Reexportado só pra manter a API em um ponto de import.
 export { sendBagReminder }
