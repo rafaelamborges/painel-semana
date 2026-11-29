@@ -25,6 +25,7 @@ import Privacidade from './pages/Privacidade'
 import Termos from './pages/Termos'
 import Blog from './pages/Blog'
 import BlogPost from './pages/BlogPost'
+import PainelFundadora from './pages/PainelFundadora'
 
 export default function App() {
   return (
@@ -63,6 +64,7 @@ export default function App() {
                 <Route path="notificacoes" element={<Notificacoes />} />
                 <Route path="preferencias" element={<Preferencias />} />
                 <Route path="perfil" element={<Perfil />} />
+                <Route path="painel" element={<PainelFundadora />} />
               </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>

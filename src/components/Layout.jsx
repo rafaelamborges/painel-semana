@@ -20,6 +20,7 @@ const SECTION_TITLES = {
   '/preferencias': 'Preferências',
   '/admin':        'Responsáveis',
   '/lembretes':    'Notificações',
+  '/painel':       'Painel do Compasso',
 }
 
 export default function Layout() {
