@@ -128,11 +128,22 @@ const TOOLS = [
   },
   {
     name: 'clarify',
-    description: 'Use APENAS quando faltar informação crítica pra qualquer outra ferramenta funcionar (ex: usuário disse "trocar dia 20" sem dizer com quem). Faz uma pergunta curta e objetiva.',
+    description: 'Use APENAS quando faltar informação crítica pra uma das ferramentas de ação funcionar (ex: usuário disse "trocar dia 20" sem dizer com quem). Faz uma pergunta curta e objetiva.',
     input_schema: {
       type: 'object',
       properties: { question: { type: 'string', description: 'A pergunta pro usuário, em português, curta e direta.' } },
       required: ['question'],
+    },
+  },
+  {
+    name: 'out_of_scope',
+    description: 'Use SEMPRE que o pedido do usuário não puder ser realizado por nenhuma das outras ferramentas (perguntas gerais, conversas, previsão do tempo, receitas, piadas, assuntos jurídicos, terapia, matemática, pesquisa, qualquer coisa que não seja criar/editar/notificar dentro do Compasso). NÃO INVENTE AÇÕES NEM FAÇA PERGUNTAS CLARIFICADORAS — recusa clara.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        topic: { type: 'string', description: 'Em 2-5 palavras, o que o usuário pediu (ex: "previsão do tempo", "receita de bolo", "dica jurídica").' },
+      },
+      required: ['topic'],
     },
   },
 ]
@@ -147,18 +158,32 @@ function buildSystemPrompt(ctx: any) {
     'Você é um agente operacional do Compasso, um app de co-parentalidade em guarda compartilhada.',
     `A família tem: mãe = ${motherName}, pai = ${fatherName}, criança principal = ${childName}.`,
     `Hoje é ${today}. Fuso horário local: ${tz}.`,
-    'Receba o pedido do usuário em português brasileiro e escolha EXATAMENTE UMA ferramenta pra executar a ação dele.',
-    'Regras:',
-    '- Datas relativas ("amanhã", "sábado", "dia 20", "próxima terça", "ontem", "semana passada") devem ser convertidas pra ISO (YYYY-MM-DD) usando a data de hoje como referência.',
-    '- Se o usuário não mencionar data explicitamente para uma despesa, use a data de hoje.',
-    `- Quando o usuário disser "pai", mapeia pra guardian="father" ou payer="father" (${fatherName}). "mãe" / "eu" (quando o usuário for a mãe) vira "mother" (${motherName}).`,
-    `- "Eu paguei" / "paguei" com o usuário sendo ${motherName} → payer="mother". Se o usuário for ${fatherName} → payer="father".`,
-    '- "Trocar guarda" / "override" → create_guard_override. Se não disser quem fica ou qual dia, use clarify pra perguntar.',
-    '- Valores monetários "R$ 50", "cinquenta reais", "R$ 123,45", "220" (no contexto de pagamento) viram amount_cents inteiro (centavos). "220" → 22000. "146" → 14600. "123,45" → 12345.',
-    '- Se o usuário mencionar MÚLTIPLAS despesas na mesma frase, use create_expenses_batch com um array. Nunca use create_expense várias vezes na mesma resposta.',
-    '- Categorize despesas pelo contexto: "roupa"→vestuario, "farmácia"/"remédio"/"consulta"→saude, "escola"/"aula"→educacao, "comida"/"mercado"/"doce"/"bolinho"→alimentacao.',
-    '- Se o pedido estiver claramente ambíguo ou incompleto, use a ferramenta clarify em vez de inventar dados.',
-    '- Nunca retorne texto puro: SEMPRE devolva uma tool_use.',
+    '',
+    'ESCOPO (o que você faz):',
+    '- Guarda: criar override manual de dias (quem fica com a criança naqueles dias).',
+    '- Agenda: criar eventos na agenda da família (consultas, aniversários, compromissos).',
+    '- Despesas: registrar uma ou múltiplas despesas pontuais/fixas, com responsável pagador.',
+    '- Bolsa: adicionar itens fixos da bolsa, marcar itens pendentes de devolução, disparar o lembrete da bolsa.',
+    '',
+    'FORA DO ESCOPO (recuse SEM EXCEÇÃO):',
+    '- Perguntas gerais, curiosidades, pesquisa na web, previsão do tempo, receitas, piadas, tradução, conversa.',
+    '- Qualquer coisa jurídica, médica, terapêutica, educativa, financeira (cálculos, investimentos, dicas).',
+    '- Modificar configurações do app, alterar membros da família, alterar perfil da criança, consultar dados existentes.',
+    '- Qualquer ação que não corresponda EXATAMENTE a uma das 8 ferramentas listadas acima no escopo.',
+    'Pra TUDO que não couber nas ferramentas de ação, use OBRIGATORIAMENTE out_of_scope. Nunca invente, nunca improvise, nunca faça perguntas clarificadoras sobre temas fora do escopo.',
+    '',
+    'Regras de interpretação:',
+    '- Datas relativas ("amanhã", "sábado", "dia 20", "próxima terça", "ontem") viram ISO YYYY-MM-DD usando hoje como referência.',
+    '- Se o usuário não mencionar data pra uma despesa, use hoje.',
+    `- "pai" → guardian/payer="father" (${fatherName}). "mãe"/"eu" (usuário logado é provavelmente ${motherName}) → "mother".`,
+    `- "Eu paguei" com usuário sendo ${motherName} → payer="mother".`,
+    '- "Trocar guarda"/"override" → create_guard_override. Se faltar quem ou quando, use clarify.',
+    '- Valores: "R$ 50"→5000; "220" (contexto pagamento)→22000; "146"→14600; "123,45"→12345.',
+    '- MÚLTIPLAS despesas na mesma frase → create_expenses_batch (nunca create_expense repetido).',
+    '- Categorize: "roupa"→vestuario; "farmácia"/"remédio"/"consulta"→saude; "escola"→educacao; "comida"/"doce"/"bolinho"→alimentacao.',
+    '- Se o pedido for uma AÇÃO dentro do escopo mas estiver ambíguo (ex: "trocar dia 20" sem dizer quem), use clarify.',
+    '- Se o pedido não for uma ação do escopo (ex: "me conta uma piada", "qual a previsão do tempo"), use out_of_scope — NÃO use clarify pra isso.',
+    '- SEMPRE devolva uma tool_use. Nunca texto puro.',
     '- Seja literal: se o usuário não mencionou um campo opcional, deixe de fora.',
   ].join('\n')
 }
@@ -207,6 +232,8 @@ function summarize(tool: string, args: any, ctx: any): string {
       return 'Disparar o lembrete da bolsa pra quem está com a guarda agora.'
     case 'clarify':
       return args.question
+    case 'out_of_scope':
+      return `O Compasso organiza a rotina da família em guarda compartilhada. "${args.topic}" está fora do que eu faço aqui — eu só cuido de guarda, agenda, despesas, bolsa e lembretes. Use outra ferramenta pra isso.`
     default:
       return `${tool}: ${JSON.stringify(args)}`
   }
