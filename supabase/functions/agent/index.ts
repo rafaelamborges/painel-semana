@@ -4,13 +4,9 @@
 // resumo legível pra confirmação. O cliente é quem executa a ação final
 // (via supabase-js, com RLS), então essa EF não tem poder de escrever nada.
 //
-// Config:
-//   ANTHROPIC_API_KEY   — chave do Anthropic Console (obrigatória)
-//   ANTHROPIC_MODEL     — opcional, default 'claude-haiku-4-5'
-//
-// Entrada: { text, context: { today, timezone, child_name, members, kids, bag_items } }
-// Saída:   { tool: string, args: object, summary: string, raw?: object }
-//          ou { error, message } em caso de falha.
+// Convenção: sempre devolve 200 com { ok: bool, ... }. Erros aplicativos
+// voltam com ok=false e a mensagem legível, pra o frontend ler sem precisar
+// recuperar body de uma resposta 5xx (o supabase-js esconde isso).
 
 const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY')
 const ANTHROPIC_MODEL = Deno.env.get('ANTHROPIC_MODEL') || 'claude-haiku-4-5'
@@ -19,7 +15,7 @@ function corsHeaders() {
   return {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'POST, GET, OPTIONS',
   }
 }
 function json(body: unknown, init: ResponseInit = {}) {
@@ -29,9 +25,6 @@ function json(body: unknown, init: ResponseInit = {}) {
   })
 }
 
-// Ferramentas que o agente pode "chamar". O cliente é quem executa essas
-// ações. O schema é rigoroso de propósito: dias em ISO date (YYYY-MM-DD),
-// valores em centavos, guardião como mother|father, etc.
 const TOOLS = [
   {
     name: 'create_guard_override',
@@ -64,7 +57,7 @@ const TOOLS = [
   },
   {
     name: 'create_expense',
-    description: 'Registra uma despesa (pontual ou fixa). Use quando o usuário fala em "gastei X", "paguei Y", "registra despesa", "mensalidade da escola é Z".',
+    description: 'Registra UMA despesa (pontual ou fixa). Use quando o usuário fala em "gastei X", "paguei Y", "registra despesa", "mensalidade da escola é Z".',
     input_schema: {
       type: 'object',
       properties: {
@@ -73,9 +66,38 @@ const TOOLS = [
         date:         { type: 'string', description: 'Data da despesa YYYY-MM-DD.' },
         category:     { type: 'string', enum: ['saude', 'educacao', 'alimentacao', 'lazer', 'vestuario', 'transporte', 'moradia', 'outros'], description: 'Categoria.' },
         kind:         { type: 'string', enum: ['pontual', 'fixa'], description: 'Pontual = uma vez só. Fixa = repete todo mês.' },
+        payer:        { type: 'string', enum: ['mother', 'father', 'other'], description: 'Quem pagou essa despesa.' },
         notes:        { type: 'string', description: 'Nota opcional.' },
       },
       required: ['title', 'amount_cents', 'date', 'category', 'kind'],
+    },
+  },
+  {
+    name: 'create_expenses_batch',
+    description: 'Registra MÚLTIPLAS despesas de uma vez. Use quando o usuário menciona 2 ou mais despesas na mesma frase (ex: "pai pagou 220 da roupa e eu paguei 146 dos bolinhos"). Cria uma entrada por item.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        expenses: {
+          type: 'array',
+          description: 'Lista das despesas a criar.',
+          items: {
+            type: 'object',
+            properties: {
+              title:        { type: 'string' },
+              amount_cents: { type: 'integer' },
+              date:         { type: 'string', description: 'YYYY-MM-DD.' },
+              category:     { type: 'string', enum: ['saude', 'educacao', 'alimentacao', 'lazer', 'vestuario', 'transporte', 'moradia', 'outros'] },
+              kind:         { type: 'string', enum: ['pontual', 'fixa'] },
+              payer:        { type: 'string', enum: ['mother', 'father', 'other'] },
+              notes:        { type: 'string' },
+            },
+            required: ['title', 'amount_cents', 'date', 'category', 'kind'],
+          },
+          minItems: 1,
+        },
+      },
+      required: ['expenses'],
     },
   },
   {
@@ -83,9 +105,7 @@ const TOOLS = [
     description: 'Adiciona um item fixo na bolsa (acompanha a criança em toda troca). Use pra "adicionar X na bolsa", "sempre leva Y".',
     input_schema: {
       type: 'object',
-      properties: {
-        name: { type: 'string', description: 'Nome do item.' },
-      },
+      properties: { name: { type: 'string', description: 'Nome do item.' } },
       required: ['name'],
     },
   },
@@ -111,13 +131,11 @@ const TOOLS = [
     description: 'Use APENAS quando faltar informação crítica pra qualquer outra ferramenta funcionar (ex: usuário disse "trocar dia 20" sem dizer com quem). Faz uma pergunta curta e objetiva.',
     input_schema: {
       type: 'object',
-      properties: {
-        question: { type: 'string', description: 'A pergunta pro usuário, em português, curta e direta.' },
-      },
+      properties: { question: { type: 'string', description: 'A pergunta pro usuário, em português, curta e direta.' } },
       required: ['question'],
     },
   },
-] as const
+]
 
 function buildSystemPrompt(ctx: any) {
   const motherName = (ctx?.members || []).find((m: any) => m.role === 'mother')?.name || 'a mãe'
@@ -131,20 +149,23 @@ function buildSystemPrompt(ctx: any) {
     `Hoje é ${today}. Fuso horário local: ${tz}.`,
     'Receba o pedido do usuário em português brasileiro e escolha EXATAMENTE UMA ferramenta pra executar a ação dele.',
     'Regras:',
-    '- Datas relativas ("amanhã", "sábado", "dia 20", "próxima terça") devem ser convertidas pra ISO (YYYY-MM-DD) usando a data de hoje como referência.',
-    `- Quando o usuário disser "pai", mapeia pra guardian="father" (${fatherName}). "mãe" vira guardian="mother" (${motherName}).`,
+    '- Datas relativas ("amanhã", "sábado", "dia 20", "próxima terça", "ontem", "semana passada") devem ser convertidas pra ISO (YYYY-MM-DD) usando a data de hoje como referência.',
+    '- Se o usuário não mencionar data explicitamente para uma despesa, use a data de hoje.',
+    `- Quando o usuário disser "pai", mapeia pra guardian="father" ou payer="father" (${fatherName}). "mãe" / "eu" (quando o usuário for a mãe) vira "mother" (${motherName}).`,
+    `- "Eu paguei" / "paguei" com o usuário sendo ${motherName} → payer="mother". Se o usuário for ${fatherName} → payer="father".`,
     '- "Trocar guarda" / "override" → create_guard_override. Se não disser quem fica ou qual dia, use clarify pra perguntar.',
-    '- Valores monetários "R$ 50", "cinquenta reais", "R$ 123,45" viram amount_cents inteiro (centavos).',
+    '- Valores monetários "R$ 50", "cinquenta reais", "R$ 123,45", "220" (no contexto de pagamento) viram amount_cents inteiro (centavos). "220" → 22000. "146" → 14600. "123,45" → 12345.',
+    '- Se o usuário mencionar MÚLTIPLAS despesas na mesma frase, use create_expenses_batch com um array. Nunca use create_expense várias vezes na mesma resposta.',
+    '- Categorize despesas pelo contexto: "roupa"→vestuario, "farmácia"/"remédio"/"consulta"→saude, "escola"/"aula"→educacao, "comida"/"mercado"/"doce"/"bolinho"→alimentacao.',
     '- Se o pedido estiver claramente ambíguo ou incompleto, use a ferramenta clarify em vez de inventar dados.',
     '- Nunca retorne texto puro: SEMPRE devolva uma tool_use.',
     '- Seja literal: se o usuário não mencionou um campo opcional, deixe de fora.',
   ].join('\n')
 }
 
-// Gera um resumo legível pra confirmação, dado o tool_use.
 function summarize(tool: string, args: any, ctx: any): string {
   const members = ctx?.members || []
-  const nameOf = (role: string) => members.find((m: any) => m.role === role)?.name || (role === 'mother' ? 'a mãe' : 'o pai')
+  const nameOf = (role: string) => members.find((m: any) => m.role === role)?.name || (role === 'mother' ? 'a mãe' : role === 'father' ? 'o pai' : 'outro responsável')
   const fmtDate = (d: string) => {
     try {
       const date = new Date(d + (d.length === 10 ? 'T12:00:00' : ''))
@@ -167,8 +188,17 @@ function summarize(tool: string, args: any, ctx: any): string {
       const h = start.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
       return `Criar evento "${args.title}" em ${d} às ${h}${args.location ? ' em ' + args.location : ''}.`
     }
-    case 'create_expense':
-      return `Registrar ${args.kind === 'fixa' ? 'despesa fixa' : 'despesa'} "${args.title}" de ${money(args.amount_cents)} em ${fmtDate(args.date)} (${args.category}).`
+    case 'create_expense': {
+      const payer = args.payer ? ` pago por ${nameOf(args.payer)}` : ''
+      return `Registrar ${args.kind === 'fixa' ? 'despesa fixa' : 'despesa'} "${args.title}" de ${money(args.amount_cents)} em ${fmtDate(args.date)}${payer}.`
+    }
+    case 'create_expenses_batch': {
+      const items = (args.expenses || []).map((e: any) => {
+        const payer = e.payer ? ` (${nameOf(e.payer)})` : ''
+        return `• ${e.title} — ${money(e.amount_cents)}${payer}`
+      }).join('\n')
+      return `Registrar ${args.expenses?.length || 0} despesas:\n${items}`
+    }
     case 'add_bag_item':
       return `Adicionar "${args.name}" como item fixo da bolsa.`
     case 'add_bag_return':
@@ -184,15 +214,28 @@ function summarize(tool: string, args: any, ctx: any): string {
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders() })
-  if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 })
 
-  if (!ANTHROPIC_API_KEY) return json({ error: 'config', message: 'ANTHROPIC_API_KEY não configurada.' }, { status: 500 })
+  // GET: diagnóstico. Não vaza a key, só diz se tá configurada.
+  if (req.method === 'GET') {
+    return json({
+      ok: true,
+      configured: !!ANTHROPIC_API_KEY,
+      key_prefix: ANTHROPIC_API_KEY ? ANTHROPIC_API_KEY.slice(0, 12) + '...' : null,
+      model: ANTHROPIC_MODEL,
+    })
+  }
+
+  if (req.method !== 'POST') return json({ ok: false, error: 'method_not_allowed', message: 'Use POST.' })
+
+  if (!ANTHROPIC_API_KEY) {
+    return json({ ok: false, error: 'config', message: 'ANTHROPIC_API_KEY não configurada no Supabase Secrets.' })
+  }
 
   try {
     const body = await req.json().catch(() => ({}))
     const text = (body?.text ?? '').trim()
     const ctx = body?.context || {}
-    if (!text) return json({ error: 'bad_request', message: 'text obrigatório.' }, { status: 400 })
+    if (!text) return json({ ok: false, error: 'bad_request', message: 'text obrigatório.' })
 
     const anthropicRes = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -203,7 +246,7 @@ Deno.serve(async (req: Request) => {
       },
       body: JSON.stringify({
         model: ANTHROPIC_MODEL,
-        max_tokens: 1024,
+        max_tokens: 2048,
         system: buildSystemPrompt(ctx),
         tools: TOOLS,
         tool_choice: { type: 'any' },
@@ -211,25 +254,45 @@ Deno.serve(async (req: Request) => {
       }),
     })
 
+    const data = await anthropicRes.json().catch(() => null)
+
     if (!anthropicRes.ok) {
-      const err = await anthropicRes.text()
-      console.error('anthropic error', anthropicRes.status, err)
-      return json({ error: 'llm_failed', status: anthropicRes.status, message: err }, { status: 502 })
+      console.error('anthropic error', anthropicRes.status, JSON.stringify(data))
+      const llmMsg = (data as any)?.error?.message || 'Erro desconhecido do Claude.'
+      return json({
+        ok: false,
+        error: 'llm_failed',
+        status: anthropicRes.status,
+        message: `Claude API: ${llmMsg}`,
+        model: ANTHROPIC_MODEL,
+        raw: data,
+      })
     }
 
-    const data = await anthropicRes.json()
     const toolBlock = (data?.content || []).find((b: any) => b.type === 'tool_use')
     if (!toolBlock) {
-      return json({ error: 'no_tool_use', message: 'O modelo não escolheu uma ferramenta.', raw: data }, { status: 502 })
+      console.error('no tool_use', JSON.stringify(data))
+      const textBlock = (data?.content || []).find((b: any) => b.type === 'text')
+      return json({
+        ok: false,
+        error: 'no_tool_use',
+        message: textBlock?.text || 'O modelo não escolheu uma ferramenta. Tente reformular.',
+        raw: data,
+      })
     }
 
-    const tool = toolBlock.name as string
+    const tool = toolBlock.name
     const args = toolBlock.input || {}
     const summary = summarize(tool, args, ctx)
 
-    return json({ tool, args, summary })
+    return json({ ok: true, tool, args, summary })
   } catch (e: any) {
-    console.error('agent error', e)
-    return json({ error: 'exception', message: e?.message || String(e) }, { status: 500 })
+    console.error('agent exception', e?.stack || e?.message || String(e))
+    return json({
+      ok: false,
+      error: 'exception',
+      message: e?.message || String(e),
+      stack: e?.stack,
+    })
   }
 })
