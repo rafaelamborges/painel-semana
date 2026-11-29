@@ -52,6 +52,12 @@ export default function CommandBar() {
       setTimeout(() => inputRef.current?.focus(), 50)
       return
     }
+    // out_of_scope: só fecha. Nunca executa nada.
+    if (pending.tool === 'out_of_scope') {
+      setPending(null)
+      setText('')
+      return
+    }
     // send_bag_reminder tem orquestração própria na página da Bolsa; redireciona.
     if (pending.tool === 'send_bag_reminder') {
       setPending(null)
@@ -124,10 +130,21 @@ export default function CommandBar() {
 
 function ConfirmModal({ pending, onConfirm, onCancel, loading }) {
   const isClarify = pending.tool === 'clarify'
+  const isOutOfScope = pending.tool === 'out_of_scope'
+
+  const rotulo = isOutOfScope ? 'Fora do que o Compasso faz'
+    : isClarify ? 'Preciso de mais detalhe'
+    : 'Confirma a ação?'
+
+  const primaryLabel = loading ? 'Executando…'
+    : isOutOfScope ? 'Entendi'
+    : isClarify ? 'Ok, vou reformular'
+    : 'Confirmar'
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-profundo/40" onClick={onCancel}>
       <div className="bg-white w-full max-w-md p-6 rounded-faixa shadow-modal" onClick={e => e.stopPropagation()}>
-        <p className="rotulo mb-2">{isClarify ? 'Preciso de mais detalhe' : 'Confirma a ação?'}</p>
+        <p className="rotulo mb-2">{rotulo}</p>
         <p className="font-display leading-snug tracking-tight text-ink whitespace-pre-wrap" style={{ fontSize: '19px', fontWeight: 200 }}>
           {pending.summary}
         </p>
@@ -137,9 +154,11 @@ function ConfirmModal({ pending, onConfirm, onCancel, loading }) {
             disabled={loading}
             className="btn-primario flex-1 disabled:opacity-40"
           >
-            {loading ? 'Executando…' : isClarify ? 'Ok, vou reformular' : 'Confirmar'}
+            {primaryLabel}
           </button>
-          <button onClick={onCancel} className="btn-secundario">Cancelar</button>
+          {!isOutOfScope && (
+            <button onClick={onCancel} className="btn-secundario">Cancelar</button>
+          )}
         </div>
       </div>
     </div>
