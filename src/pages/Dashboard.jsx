@@ -9,6 +9,7 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { isDayBeforeSwap, isSwapDay,
   getCurrentPeriodBounds, getEffectiveGuardian } from '../lib/guard'
 import PerfilAtalhoCard from '../components/PerfilAtalhoCard'
+import CommandBar from '../components/CommandBar'
 import BlogWidget from '../components/BlogWidget'
 
 const WEEKDAYS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB']
@@ -110,6 +111,9 @@ export default function Dashboard() {
 
   return (
     <div className="max-w-[1320px] mx-auto space-y-6">
+      {/* Barra do agente conversacional — fica no topo da home, atalho "/" */}
+      <CommandBar />
+
       {/* Faixa de abertura */}
       <div className="faixa">
         <p className="rotulo mb-5">
