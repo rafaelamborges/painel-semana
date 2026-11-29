@@ -1,8 +1,9 @@
-import { Navigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 
 export default function RequireAuth({ children }) {
   const { user, loading } = useAuth()
+  const location = useLocation()
 
   if (loading) {
     return (
@@ -12,7 +13,10 @@ export default function RequireAuth({ children }) {
     )
   }
 
-  if (!user) return <Navigate to="/login" replace />
+  // Preserva a rota original (ex: /join/CODE) pra o Login mandar o usuário de
+  // volta pra lá depois de autenticar. Sem isso, convidado via link perde o
+  // código quando o RequireAuth redireciona pra /login.
+  if (!user) return <Navigate to="/login" state={{ from: location }} replace />
 
   return children
 }
