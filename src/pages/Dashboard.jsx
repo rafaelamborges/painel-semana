@@ -286,13 +286,13 @@ function MiniCalendar({ familyId, guardPattern, guardianColors, guardianHouseLab
   }
 
   return (
-    <div className="card" style={{ padding: '20px 22px' }}>
-      <div className="flex items-center justify-between mb-5">
-        <div className="flex items-center gap-3">
+    <div className="card p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2 mb-4 sm:mb-5 flex-wrap">
+        <div className="flex items-center gap-1.5 sm:gap-3">
           <button onClick={() => setMonth(m => subMonths(m, 1))} className="btn-icon" aria-label="Mês anterior">
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
           </button>
-          <p className="font-display text-[18px] font-normal text-ink capitalize min-w-[180px] text-center" style={{ letterSpacing: '-0.01em' }}>
+          <p className="font-display text-[15px] sm:text-[18px] font-normal text-ink capitalize min-w-[120px] sm:min-w-[180px] text-center" style={{ letterSpacing: '-0.01em' }}>
             {format(month, "MMMM 'de' yyyy", { locale: ptBR })}
           </p>
           <button onClick={() => setMonth(m => addMonths(m, 1))} className="btn-icon" aria-label="Próximo mês">
