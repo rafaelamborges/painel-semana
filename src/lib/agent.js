@@ -87,7 +87,7 @@ export async function executeAgentAction({ tool, args, family, child, members, c
         kind: args.kind,
         payer_id: payerToMemberId(args.payer),
         notes: args.notes || null,
-        status: args.kind === 'fixa' ? 'ativa' : 'pendente',
+        status: 'aberta',
       })
       if (error) throw new Error(error.message)
       return { ok: true, goto: '/despesas' }
@@ -104,7 +104,7 @@ export async function executeAgentAction({ tool, args, family, child, members, c
         kind: e.kind,
         payer_id: payerToMemberId(e.payer),
         notes: e.notes || null,
-        status: e.kind === 'fixa' ? 'ativa' : 'pendente',
+        status: 'aberta',
       }))
       if (!rows.length) throw new Error('Nenhuma despesa pra criar.')
       const { error } = await supabase.from('expenses').insert(rows)
