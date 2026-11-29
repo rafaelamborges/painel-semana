@@ -22,7 +22,7 @@ const navItems = [
 
 export default function Sidebar({ open, onClose }) {
   const { signOut } = useAuth()
-  const { child, kids, setActiveChild, reload, guardPattern, guardianColors, guardianLabels, permissions } = useFamily()
+  const { child, kids, setActiveChild, reload, guardPattern, guardianColors, guardianLabels, permissions, myAccessRole } = useFamily()
   const { count: unread } = useUnreadNotifications()
   const navigate = useNavigate()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -192,6 +192,17 @@ export default function Sidebar({ open, onClose }) {
                 </NavLink>
               )}
 
+              {myAccessRole === 'sysadmin' && (
+                <NavLink
+                  to="/painel"
+                  onClick={() => { setProfileOpen(false); onClose?.() }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-nevoa text-left transition-colors text-ink"
+                >
+                  <IconPainel className="w-4 h-4 flex-shrink-0" />
+                  <span className="text-[14px]">Painel do Compasso</span>
+                </NavLink>
+              )}
+
               <button
                 onClick={() => { setProfileOpen(false); handleSignOut() }}
                 className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg hover:bg-alerta/10 text-left transition-colors text-alerta"
@@ -333,6 +344,14 @@ function IconSair({ className }) {
   return (
     <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+    </svg>
+  )
+}
+
+function IconPainel({ className }) {
+  return (
+    <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={1.8}>
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
     </svg>
   )
 }

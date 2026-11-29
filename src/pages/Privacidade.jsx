@@ -107,9 +107,17 @@ export default function Privacidade() {
                 <li>Nome, email e foto pública da sua conta Google — armazenados no seu perfil de conta do Compasso e utilizados apenas para identificação dentro do aplicativo.</li>
               </ul>
 
-              <h3 className="font-semibold text-gray-800 mt-4 mb-2">2.6. Dados que <em>não</em> coletamos</h3>
+              <h3 className="font-semibold text-gray-800 mt-4 mb-2">2.6. Analytics anônimo (Plausible)</h3>
               <p>
-                O Compasso não usa serviços de analytics (Google Analytics, Segment, Mixpanel etc.), não usa cookies de rastreamento, não coleta seu IP para fins de perfilamento, não usa ferramentas de A/B testing, nem pixels de publicidade.
+                O Compasso usa o <a href="https://plausible.io/privacy-focused-web-analytics" target="_blank" rel="noopener noreferrer" className="text-brand-700 underline">Plausible Analytics</a>, uma ferramenta de métricas <strong>sem cookies, sem rastreamento individual e sem coleta de dados pessoais</strong>. Coletamos somente dados agregados: contagem de visitas, páginas mais vistas, país de origem (sem endereço IP armazenado) e dispositivo (desktop/mobile). Essas métricas servem apenas para entendermos o uso geral do produto — nunca para identificar você.
+              </p>
+              <p className="mt-2">
+                O Plausible é certificado pelo GDPR, PECR e CCPA, e compatível com a LGPD. Mesmo assim, se você preferir não ser contabilizada, pode ativar a opção "Do Not Track" do seu navegador — o Plausible respeita e não registra seus acessos.
+              </p>
+
+              <h3 className="font-semibold text-gray-800 mt-4 mb-2">2.7. Dados que <em>não</em> coletamos</h3>
+              <p>
+                O Compasso não usa Google Analytics, Segment, Mixpanel, Hotjar nem ferramentas similares de perfilamento individual. Não usamos cookies de rastreamento, não coletamos seu IP para fins de perfilamento, não usamos A/B testing com identificação individual, nem pixels de publicidade.
               </p>
             </section>
 
@@ -236,7 +244,7 @@ export default function Privacidade() {
             <section id="cookies">
               <h2 className="text-xl font-bold text-gray-900 mb-3">12. Cookies e armazenamento local</h2>
               <p>
-                O Compasso usa <strong>apenas armazenamento local e cookies estritamente necessários</strong> para manter você autenticado na sessão (tokens de sessão do Supabase). Não usamos cookies de rastreamento, publicidade, analytics ou preferências publicitárias.
+                O Compasso usa <strong>apenas armazenamento local e cookies estritamente necessários</strong> para manter você autenticado na sessão (tokens de sessão do Supabase). Não usamos cookies de rastreamento, publicidade ou preferências publicitárias. Nossa ferramenta de analytics (Plausible) é <strong>cookieless</strong> — não grava nada no seu navegador.
               </p>
             </section>
 
