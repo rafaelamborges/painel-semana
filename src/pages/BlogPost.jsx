@@ -34,7 +34,10 @@ export default function BlogPost({ initialPost }) {
           <h1 className="font-display leading-[1.05] tracking-[-0.02em] max-w-[22ch]" style={{ fontSize: 'clamp(32px,5.5vw,44px)', fontWeight: 600 }}>
             {post.title}
           </h1>
-          {post.image && (
+          {/* Só mostra a featured_image como capa quando o conteúdo do WordPress não
+              inclui nenhuma imagem — do contrário fica duplicado, porque autores
+              costumam reaproveitar a mesma imagem no corpo do post. */}
+          {post.image && !/<img\b/i.test(post.content || '') && (
             <img src={post.image} alt="" className="mt-10 w-full rounded-2xl object-cover" loading="eager" />
           )}
           <div className="blog-conteudo mt-10" dangerouslySetInnerHTML={{ __html: post.content || '' }} />
