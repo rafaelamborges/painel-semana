@@ -60,11 +60,16 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  async function signInWithGoogle() {
+  async function signInWithGoogle(redirectPath = '/') {
+    // Google OAuth retorna pro redirectTo, então repassamos a rota desejada
+    // (ex: /join/CODE pra convite). Precisa estar listada em Supabase ->
+    // Authentication -> URL Configuration -> Redirect URLs, ou o Supabase
+    // cai no Site URL padrão.
+    const safePath = redirectPath.startsWith('/') ? redirectPath : '/'
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/`,
+        redirectTo: `${window.location.origin}${safePath}`,
       },
     })
     return { error }

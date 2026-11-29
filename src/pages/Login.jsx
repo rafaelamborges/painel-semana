@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { isSupabaseConfigured } from '../lib/supabase'
 import { humanizeError } from '../lib/errors'
@@ -7,6 +7,7 @@ import { humanizeError } from '../lib/errors'
 export default function Login() {
   const { user, signInWithGoogle, signInWithEmail, signUpWithEmail } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [mode, setMode] = useState('login') // 'login' | 'signup'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -14,14 +15,19 @@ export default function Login() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
 
+  // Se o RequireAuth mandou o usuário pra cá por causa de uma rota protegida
+  // (ex: /join/CODE), volta pra lá depois do login. Senão, cai na home.
+  const from = location.state?.from?.pathname + (location.state?.from?.search || '')
+  const redirectTo = location.state?.from ? from : '/'
+
   useEffect(() => {
-    if (user) navigate('/')
-  }, [user, navigate])
+    if (user) navigate(redirectTo, { replace: true })
+  }, [user, navigate, redirectTo])
 
   async function handleGoogle() {
     setError('')
     setLoading(true)
-    const { error } = await signInWithGoogle()
+    const { error } = await signInWithGoogle(redirectTo)
     if (error) {
       // OAuth cancelado tem mensagens tipo "popup closed" ou "access denied"
       const msg = (error.message || '').toLowerCase()
