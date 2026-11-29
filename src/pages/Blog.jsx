@@ -1,17 +1,36 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { CompassSymbol } from '../components/illustrations'
 import { fetchPosts, formatDate, readPrerendered } from '../lib/blog'
 
 export function BlogShell({ children }) {
+  const navigate = useNavigate()
+
+  function goBack() {
+    // Mesma lógica do Layout do app: volta no histórico se houver, senão vai pra home.
+    if (typeof window !== 'undefined' && window.history.length > 1) navigate(-1)
+    else navigate('/')
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-nevoa via-white to-aurora text-profundo">
-      <header className="max-w-3xl mx-auto px-6 pt-10 pb-8 flex items-center justify-between">
-        <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity" aria-label="Ir para o Compasso">
-          <CompassSymbol size={36} />
-          <span className="font-display text-xl" style={{ fontWeight: 600 }}>Compasso</span>
-        </Link>
-        <Link to="/blog" className="text-[13px] tracking-[0.1em] uppercase text-penumbra hover:text-bussola">Blog</Link>
+      <header className="max-w-3xl mx-auto px-6 pt-10 pb-8 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            onClick={goBack}
+            aria-label="Voltar"
+            className="flex-shrink-0 p-2 -ml-2 rounded-full hover:bg-white/50 transition-colors"
+          >
+            <svg className="w-5 h-5 text-profundo" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <Link to="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity min-w-0" aria-label="Ir para o Compasso">
+            <CompassSymbol size={36} />
+            <span className="font-display text-xl truncate" style={{ fontWeight: 600 }}>Compasso</span>
+          </Link>
+        </div>
+        <Link to="/blog" className="text-[13px] tracking-[0.1em] uppercase text-penumbra hover:text-bussola flex-shrink-0">Blog</Link>
       </header>
       <main className="max-w-3xl mx-auto px-6 pb-24">{children}</main>
       <footer className="max-w-3xl mx-auto px-6 pb-12 text-[13px] text-penumbra flex flex-wrap gap-x-6 gap-y-2">
