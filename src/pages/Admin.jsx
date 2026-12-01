@@ -34,7 +34,20 @@ export default function Admin() {
   const me = getCurrentUserMember?.()
 
   async function removeMember(id) {
-    await supabase.from('family_members').delete().eq('id', id)
+    if (!confirm('Excluir esse membro da família?')) return
+    const { error, count } = await supabase
+      .from('family_members')
+      .delete({ count: 'exact' })
+      .eq('id', id)
+    if (error) {
+      alert('Não foi possível excluir: ' + error.message)
+      return
+    }
+    if (count === 0) {
+      // RLS silenciosa: policy DELETE rejeitou sem erro explícito
+      alert('Você não tem permissão pra excluir esse membro. Só admin ou sysadmin da família podem excluir.')
+      return
+    }
     reload()
   }
 

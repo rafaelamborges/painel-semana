@@ -17,6 +17,7 @@ const KIND_META = {
   expense_created:       { label: 'Nova despesa',       tone: 'bg-[#FEF3C7] text-[#92400E]' },
   expense_settled:       { label: 'Acerto de despesa',  tone: 'bg-[#DCFCE7] text-[#166534]' },
   document_created:      { label: 'Novo documento',     tone: 'bg-[#E0E7FF] text-[#3730A3]' },
+  message_received:      { label: 'Nova mensagem',      tone: 'bg-bussola-wash text-bussola' },
 }
 
 const ENTITY_PATH = {
@@ -26,6 +27,7 @@ const ENTITY_PATH = {
   consultation:  '/saude',
   expense:       '/despesas',
   document:      '/documentos',
+  message:       '/mensagens',
 }
 
 // Alguns kinds vão pra um lugar mais específico que o entity_type padrão
@@ -33,6 +35,7 @@ const KIND_PATH = {
   guard_switch_eve:      '/bolsa',   // véspera de troca → preparar bolsa
   bag_reminder:          '/bolsa',   // lembrete manual da bolsa → preparar bolsa
   consultation_upcoming: '/agenda',  // consulta amanhã → ver na agenda
+  message_received:      '/mensagens', // mensagem entre responsáveis
 }
 
 function pathFor(n) {
